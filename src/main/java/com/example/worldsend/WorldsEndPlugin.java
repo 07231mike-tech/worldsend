@@ -76,6 +76,7 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
                     Component.text("  對目標發動虛空斬擊，造成 24 點雙倍傷害", NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false),
                     Component.text("  冷卻時間：1 秒", NamedTextColor.AQUA).decoration(TextDecoration.ITALIC, false)
             ));
+            meta.setUnbreakable(true);
             meta.getPersistentDataContainer().set(swordKey, PersistentDataType.BYTE, (byte) 1);
             sword.setItemMeta(meta);
         }
@@ -151,6 +152,7 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
             target = livingTarget;
         }
         float originalPitch = player.getLocation().getPitch();
+        Location startLoc = player.getLocation().add(0, 1, 0);
         Location targetLoc = target.getLocation();
         Vector backDir = targetLoc.getDirection().setY(0);
         backDir = (backDir.lengthSquared() < 0.001) ? new Vector(0, 0, -1) : backDir.normalize().multiply(-1.5);
@@ -162,17 +164,7 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
         if (toTarget.lengthSquared() > 0.001) teleportLoc.setDirection(toTarget);
         teleportLoc.setPitch(originalPitch);
 
-        Location startLoc = player.getLocation().add(0, 1, 0);
-        player.getWorld().spawnParticle(Particle.PORTAL, startLoc, 40, 0.4, 0.6, 0.4, 0.15);
-        player.getWorld().spawnParticle(Particle.DRAGON_BREATH, startLoc, 20, 0.3, 0.5, 0.3, 0.05);
         player.teleport(teleportLoc);
-
-        Location endLoc = teleportLoc.clone().add(0, 1, 0);
-        player.getWorld().spawnParticle(Particle.PORTAL, endLoc, 50, 0.5, 0.7, 0.5, 0.2);
-        player.getWorld().spawnParticle(Particle.DRAGON_BREATH, endLoc, 30, 0.4, 0.5, 0.4, 0.08);
-        player.getWorld().spawnParticle(Particle.WITCH, endLoc, 25, 0.4, 0.6, 0.4, 0.1);
-        player.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0), 20, 0.3, 0.4, 0.3, 0.2);
-
         target.setNoDamageTicks(0);
         target.damage(SKILL_DAMAGE, player);
         player.swingMainHand();
@@ -182,6 +174,17 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
 
         cooldowns.put(player.getUniqueId(), now);
         player.setCooldown(Material.NETHERITE_SWORD, 20);
+
+        try {
+            Location endLoc = teleportLoc.clone().add(0, 1, 0);
+            player.getWorld().spawnParticle(Particle.PORTAL, startLoc, 40, 0.4, 0.6, 0.4, 0.15);
+            player.getWorld().spawnParticle(Particle.DRAGON_BREATH, startLoc, 20, 0.3, 0.5, 0.3, 0.05, 1.0f);
+            player.getWorld().spawnParticle(Particle.PORTAL, endLoc, 50, 0.5, 0.7, 0.5, 0.2);
+            player.getWorld().spawnParticle(Particle.DRAGON_BREATH, endLoc, 30, 0.4, 0.5, 0.4, 0.08, 1.0f);
+            player.getWorld().spawnParticle(Particle.WITCH, endLoc, 25, 0.4, 0.6, 0.4, 0.1);
+            player.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0), 20, 0.3, 0.4, 0.3, 0.2);
+        } catch (Exception ignored) {}
     }
 }
+
 
