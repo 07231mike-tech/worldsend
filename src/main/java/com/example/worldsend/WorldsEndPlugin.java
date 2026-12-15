@@ -40,10 +40,7 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
         this.swordKey = new NamespacedKey(this, "worlds_end");
         Bukkit.getPluginManager().registerEvents(this, this);
         try (InputStream in = getResource("WorldsEndPack.zip")) {
-            if (in == null) {
-                getLogger().severe("【嚴重錯誤】.jar 裡面找不到 WorldsEndPack.zip！請檢查 build.yml！");
-                return;
-            }
+            if (in == null) { getLogger().severe("找不到內建材質包 WorldsEndPack.zip！"); return; }
             this.packBytes = in.readAllBytes();
             byte[] digest = MessageDigest.getInstance("SHA-1").digest(packBytes);
             StringBuilder sb = new StringBuilder();
@@ -56,8 +53,7 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
                 try (OutputStream os = ex.getResponseBody()) { os.write(packBytes); }
             });
             this.httpServer.start();
-            getLogger().info("【成功】內建材質包伺服器已啟動！Port: " + PACK_PORT + "，大小: " + packBytes.length + " bytes");
-        } catch (Exception e) { getLogger().severe("【嚴重錯誤】材質伺服器啟動失敗: " + e.getMessage()); }
+        } catch (Exception e) { getLogger().severe("材質伺服器啟動失敗: " + e.getMessage()); }
     }
 
     @Override
@@ -152,21 +148,39 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
         if (toTarget.lengthSquared() > 0.001) tp.setDirection(toTarget);
         tp.setPitch(pitch);
 
+        World w = p.getWorld();
+        w.playSound(Sound.sound(Key.key("minecraft", "entity.enderman.teleport"), Sound.Source.PLAYER, 1.0f, 1.1f), start.getX(), start.getY(), start.getZ());
         p.teleport(tp);
         target.setNoDamageTicks(0);
         target.damage(24.0, p);
         p.swingMainHand();
-        p.getWorld().playSound(Sound.sound(Key.key("minecraft", "item.spear.lunge"), Sound.Source.PLAYER, 1.0f, 1.0f), tp.getX(), tp.getY(), tp.getZ());
+        w.playSound(Sound.sound(Key.key("minecraft", "entity.enderman.teleport"), Sound.Source.PLAYER, 1.0f, 1.1f), tp.getX(), tp.getY(), tp.getZ());
+        w.playSound(Sound.sound(Key.key("minecraft", "item.spear.lunge"), Sound.Source.PLAYER, 1.2f, 1.0f), tp.getX(), tp.getY(), tp.getZ());
         cooldowns.put(p.getUniqueId(), now);
         p.setCooldown(Material.NETHERITE_SWORD, 20);
+
         try {
-            Location end = tp.clone().add(0, 1, 0);
-            p.getWorld().spawnParticle(Particle.PORTAL, start, 40, 0.4, 0.6, 0.4, 0.15);
-            p.getWorld().spawnParticle(Particle.DRAGON_BREATH, start, 20, 0.3, 0.5, 0.3, 0.05, 1.0f);
-            p.getWorld().spawnParticle(Particle.PORTAL, end, 50, 0.5, 0.7, 0.5, 0.2);
-            p.getWorld().spawnParticle(Particle.DRAGON_BREATH, end, 30, 0.4, 0.5, 0.4, 0.08, 1.0f);
-            p.getWorld().spawnParticle(Particle.WITCH, end, 25, 0.4, 0.6, 0.4, 0.1);
-            p.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, 1, 0), 20, 0.3, 0.4, 0.3, 0.2);
-        } catch (Exception ignored) {}
-    }
+            Location end = tp.clone().add(0, 1, 0), tCenter = target.getLocation().add(0, 1, 0);
+            w.spawnParticle(Particle.PORTAL, start, 60, 0.5, 0.8, 0.5, 0.25);
+            w.spawnParticle(Particle.REVERSE_PORTAL, start, 40, 0.4, 0.6, 0.4, 0.15);
+            w.spawnParticle(Particle.PORTAL, end, 80, 0.6, 0.8, 0.6, 0.3);
+            w.spawnParticle(Particle.DRAGON_BREATH, end, 45, 0.5, 0.6, 0.5, 0.1, 1.0f);
+            double dist = start.distance(end);
+            Vector step = end.toVector().subtract(start.toVector()).normalize().multiply(0.5);
+            Location lineLoc = start.clone();
+            for (double d = 0; d < dist; d += 0.5) {
+                w.spawnParticle(Particle.END_ROD, lineLoc, 1, 0.05, 0.05, 0.05, 0.01);
+                w.spawnParticle(Particle.WITCH, lineLoc, 2, 0.1, 0.1, 0.1, 0.02);
+                lineLoc.add(step);
+            }
+            for (int i = 0; i < 360; i += 15) {
+                double rad = Math.toRadians(i);
+                Location ringLoc = target.getLocation().add(Math.cos(rad) * 1.4, 0.15, Math.sin(rad) * 1.4);
+                w.spawnParticle(Particle.WITCH, ringLoc, 1, 0, 0, 0, 0);
+if (i % 30 == 0) w.spawnParticle(Particle.DRAGON_BREATH, ringLoc, 1, 0, 0.05, 0, 0.02, 1.0f);
+}
+w.spawnParticle(Particle.SWEEP_ATTACK, tCenter, 2, 0.2, 0.2, 0.2, 0);
+w.spawnParticle(Particle.CRIT, tCenter, 35, 0.4, 0.5, 0.4, 0.25);
+} catch (Exception ignored) {}
+}
 }
