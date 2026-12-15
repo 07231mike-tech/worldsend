@@ -40,20 +40,24 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
         this.swordKey = new NamespacedKey(this, "worlds_end");
         Bukkit.getPluginManager().registerEvents(this, this);
         try (InputStream in = getResource("WorldsEndPack.zip")) {
-            if (in == null) return;
+            if (in == null) {
+                getLogger().severe("【嚴重錯誤】.jar 裡面找不到 WorldsEndPack.zip！請檢查 build.yml 是否有成功壓縮 resourcepack！");
+                return;
+            }
             this.packBytes = in.readAllBytes();
             byte[] digest = MessageDigest.getInstance("SHA-1").digest(packBytes);
             StringBuilder sb = new StringBuilder();
             for (byte b : digest) sb.append(String.format("%02x", b));
             this.packHash = sb.toString();
-            this.httpServer = HttpServer.create(new InetSocketAddress(PACK_PORT), 0);
+            this.httpServer = HttpServer.create(new InetSocketAddress("0.0.0.0", PACK_PORT), 0);
             this.httpServer.createContext("/WorldsEndPack.zip", ex -> {
                 ex.getResponseHeaders().add("Content-Type", "application/zip");
                 ex.sendResponseHeaders(200, packBytes.length);
                 try (OutputStream os = ex.getResponseBody()) { os.write(packBytes); }
             });
             this.httpServer.start();
-        } catch (Exception e) { getLogger().severe("材質伺服器啟動失敗: " + e.getMessage()); }
+            getLogger().info("【成功】內建材質包伺服器已啟動！Port: " + PACK_PORT + "，大小: " + packBytes.length + " bytes");
+        } catch (Exception e) { getLogger().severe("【嚴重錯誤】材質伺服器啟動失敗: " + e.getMessage()); }
     }
 
     @Override
@@ -67,10 +71,19 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
-        if (packBytes == null) return;
-        String url = "http://" + loginHost.getOrDefault(e.getPlayer().getUniqueId(), "127.0.0.1") + ":" + PACK_PORT + "/WorldsEndPack.zip";
+        // 延遲 10 ticks (0.5秒) 發送，避免進服畫面還在載入時被客戶端忽略
+        Bukkit.getScheduler().runTaskLater(this, () -> sendPackToPlayer(e.getPlayer()), 10L);
+    }
+
+    private void sendPackToPlayer(Player p) {
+        if (!p.isOnline()) return;
+        if (packBytes == null) {
+            p.sendMessage(Component.text("【警告】插件內部缺少 WorldsEndPack.zip 材質包檔案！", NamedTextColor.RED));
+            return;
+        }
+        String url = "http://" + loginHost.getOrDefault(p.getUniqueId(), "127.0.0.1") + ":" + PACK_PORT + "/WorldsEndPack.zip";
         ResourcePackInfo info = ResourcePackInfo.resourcePackInfo().id(PACK_UUID).uri(URI.create(url)).hash(packHash).build();
-        e.getPlayer().sendResourcePacks(ResourcePackRequest.resourcePackRequest().packs(info)
+        p.sendResourcePacks(ResourcePackRequest.resourcePackRequest().packs(info)
                 .prompt(Component.text("本伺服器需要安裝【世界之終】材質包！拒絕將會被踢出。", NamedTextColor.LIGHT_PURPLE)).required(true).build());
     }
 
@@ -79,12 +92,16 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
         if (!e.getID().equals(PACK_UUID)) return;
         if (e.getStatus() == PlayerResourcePackStatusEvent.Status.DECLINED) e.getPlayer().kick(Component.text("必須安裝材質包才能進入伺服器！", NamedTextColor.RED));
         else if (e.getStatus().name().startsWith("FAILED") || e.getStatus() == PlayerResourcePackStatusEvent.Status.INVALID_URL)
-            e.getPlayer().kick(Component.text("材質包下載失敗，請確認伺服器埠口 " + PACK_PORT + " 已開啟！", NamedTextColor.RED));
+            e.getPlayer().kick(Component.text("材質包下載失敗！請確認伺服器埠口 " + PACK_PORT + " 已開啟或檢查網址連線。", NamedTextColor.RED));
     }
 
     @Override
     public boolean onCommand(CommandSender s, Command c, String l, String[] a) {
         if (!(s instanceof Player p)) return true;
+        if (a.length > 0 && a[0].equalsIgnoreCase("pack")) {
+            sendPackToPlayer(p);
+            return true;
+        }
         ItemStack sword = new ItemStack(Material.NETHERITE_SWORD);
         ItemMeta meta = sword.getItemMeta();
         if (meta != null) {
@@ -161,6 +178,3 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
         } catch (Exception ignored) {}
     }
 }
-
-
-
