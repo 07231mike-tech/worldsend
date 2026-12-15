@@ -1,0 +1,9 @@
+name: WorldsEnd
+version: 1.0.0
+main: com.example.worldsend.WorldsEndPlugin
+api-version: '26.3'
+commands:
+  worldsend:
+    description: 取得世界之終
+    usage: /worldsend
+    permission: worldsend.give
