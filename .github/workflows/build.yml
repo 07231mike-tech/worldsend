@@ -1,4 +1,4 @@
-name: Build Paper Plugin
+name: Build Bundled Paper Plugin
 
 on:
   push:
@@ -18,11 +18,18 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
-      - name: Build with Maven
+      - name: Bundle Resource Pack into Plugin Resources
+        run: |
+          mkdir -p src/main/resources
+          cd resourcepack
+          zip -r ../src/main/resources/WorldsEndPack.zip .
+          cd ..
+
+      - name: Build Plugin with Maven
         run: mvn -B package --file pom.xml
 
       - name: Upload Plugin JAR
         uses: actions/upload-artifact@v4
         with:
-          name: WorldsEnd-Plugin
+          name: WorldsEnd-Bundled-Plugin
           path: target/WorldsEnd-*.jar
