@@ -32,7 +32,7 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
     private HttpServer httpServer;
     private byte[] packBytes;
     private String packHash;
-    private static final int PACK_PORT = 8123;
+    private static final int PACK_PORT = 60065;
     private static final UUID PACK_UUID = UUID.nameUUIDFromBytes("WorldsEndBundledPack".getBytes());
 
     @Override
@@ -41,7 +41,7 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(this, this);
         try (InputStream in = getResource("WorldsEndPack.zip")) {
             if (in == null) {
-                getLogger().severe("【嚴重錯誤】.jar 裡面找不到 WorldsEndPack.zip！請檢查 build.yml 是否有成功壓縮 resourcepack！");
+                getLogger().severe("【嚴重錯誤】.jar 裡面找不到 WorldsEndPack.zip！請檢查 build.yml！");
                 return;
             }
             this.packBytes = in.readAllBytes();
@@ -71,16 +71,11 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
-        // 延遲 10 ticks (0.5秒) 發送，避免進服畫面還在載入時被客戶端忽略
         Bukkit.getScheduler().runTaskLater(this, () -> sendPackToPlayer(e.getPlayer()), 10L);
     }
 
     private void sendPackToPlayer(Player p) {
-        if (!p.isOnline()) return;
-        if (packBytes == null) {
-            p.sendMessage(Component.text("【警告】插件內部缺少 WorldsEndPack.zip 材質包檔案！", NamedTextColor.RED));
-            return;
-        }
+        if (!p.isOnline() || packBytes == null) return;
         String url = "http://" + loginHost.getOrDefault(p.getUniqueId(), "127.0.0.1") + ":" + PACK_PORT + "/WorldsEndPack.zip";
         ResourcePackInfo info = ResourcePackInfo.resourcePackInfo().id(PACK_UUID).uri(URI.create(url)).hash(packHash).build();
         p.sendResourcePacks(ResourcePackRequest.resourcePackRequest().packs(info)
@@ -92,16 +87,13 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
         if (!e.getID().equals(PACK_UUID)) return;
         if (e.getStatus() == PlayerResourcePackStatusEvent.Status.DECLINED) e.getPlayer().kick(Component.text("必須安裝材質包才能進入伺服器！", NamedTextColor.RED));
         else if (e.getStatus().name().startsWith("FAILED") || e.getStatus() == PlayerResourcePackStatusEvent.Status.INVALID_URL)
-            e.getPlayer().kick(Component.text("材質包下載失敗！請確認伺服器埠口 " + PACK_PORT + " 已開啟或檢查網址連線。", NamedTextColor.RED));
+            e.getPlayer().kick(Component.text("材質包下載失敗！請確認埠口 " + PACK_PORT + " 連線正常。", NamedTextColor.RED));
     }
 
     @Override
     public boolean onCommand(CommandSender s, Command c, String l, String[] a) {
         if (!(s instanceof Player p)) return true;
-        if (a.length > 0 && a[0].equalsIgnoreCase("pack")) {
-            sendPackToPlayer(p);
-            return true;
-        }
+        if (a.length > 0 && a[0].equalsIgnoreCase("pack")) { sendPackToPlayer(p); return true; }
         ItemStack sword = new ItemStack(Material.NETHERITE_SWORD);
         ItemMeta meta = sword.getItemMeta();
         if (meta != null) {
