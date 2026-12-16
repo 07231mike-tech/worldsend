@@ -32,8 +32,8 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
     private HttpServer httpServer;
     private byte[] packBytes;
     private String packHash;
+    private UUID packUuid;
     private static final int PACK_PORT = 60065;
-    private static final UUID PACK_UUID = UUID.nameUUIDFromBytes("WorldsEndBundledPack".getBytes());
 
     @Override
     public void onEnable() {
@@ -42,6 +42,7 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
         try (InputStream in = getResource("WorldsEndPack.zip")) {
             if (in == null) return;
             this.packBytes = in.readAllBytes();
+            this.packUuid = UUID.nameUUIDFromBytes(packBytes);
             byte[] digest = MessageDigest.getInstance("SHA-1").digest(packBytes);
             StringBuilder sb = new StringBuilder();
             for (byte b : digest) sb.append(String.format("%02x", b));
@@ -49,7 +50,6 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
             this.httpServer = HttpServer.create(new InetSocketAddress("0.0.0.0", PACK_PORT), 0);
             this.httpServer.createContext("/WorldsEndPack.zip", ex -> { ex.getResponseHeaders().add("Content-Type", "application/zip"); ex.sendResponseHeaders(200, packBytes.length); try (OutputStream os = ex.getResponseBody()) { os.write(packBytes); } });
             this.httpServer.start();
-            Bukkit.getScheduler().runTaskLater(this, () -> Bukkit.getOnlinePlayers().forEach(this::sendPackToPlayer), 20L);
         } catch (Exception e) { getLogger().severe("材質伺服器啟動失敗: " + e.getMessage()); }
     }
 
@@ -57,7 +57,10 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
     public void onDisable() { if (httpServer != null) httpServer.stop(0); }
 
     @EventHandler
-    public void onLogin(PlayerLoginEvent e) { String host = e.getHostname().split(":")[0]; loginHost.put(e.getPlayer().getUniqueId(), host.isEmpty() ? "127.0.0.1" : host); }
+    public void onLogin(PlayerLoginEvent e) {
+        String host = e.getHostname().split("\0")[0].split(":")[0].trim();
+        loginHost.put(e.getPlayer().getUniqueId(), host.isEmpty() ? "127.0.0.1" : host);
+    }
 
     @EventHandler
     public void onJoin(PlayerJoinEvent e) { Bukkit.getScheduler().runTaskLater(this, () -> sendPackToPlayer(e.getPlayer()), 40L); }
@@ -65,15 +68,16 @@ public class WorldsEndPlugin extends JavaPlugin implements Listener {
     private void sendPackToPlayer(Player p) {
         if (!p.isOnline() || packBytes == null) return;
         String url = "http://" + loginHost.getOrDefault(p.getUniqueId(), "127.0.0.1") + ":" + PACK_PORT + "/WorldsEndPack.zip";
-        p.sendResourcePacks(ResourcePackRequest.resourcePackRequest().packs(ResourcePackInfo.resourcePackInfo().id(PACK_UUID).uri(URI.create(url)).hash(packHash).build())
+        p.sendResourcePacks(ResourcePackRequest.resourcePackRequest().packs(ResourcePackInfo.resourcePackInfo().id(packUuid).uri(URI.create(url)).hash(packHash).build())
                 .prompt(Component.text("本伺服器需要安裝【世界之終】材質包！拒絕將會被踢出。", NamedTextColor.LIGHT_PURPLE)).required(true).build());
     }
 
     @EventHandler
     public void onPackStatus(PlayerResourcePackStatusEvent e) {
-        if (!e.getID().equals(PACK_UUID)) return;
+        if (!e.getID().equals(packUuid)) return;
         if (e.getStatus() == PlayerResourcePackStatusEvent.Status.DECLINED) e.getPlayer().kick(Component.text("必須安裝材質包才能進入伺服器！", NamedTextColor.RED));
-        else if (e.getStatus().name().startsWith("FAILED") || e.getStatus() == PlayerResourcePackStatusEvent.Status.INVALID_URL) e.getPlayer().kick(Component.text("材質包下載失敗！請確認埠口 " + PACK_PORT + " 連線正常。", NamedTextColor.RED));
+        else if (e.getStatus().name().startsWith("FAILED") || e.getStatus() == PlayerResourcePackStatusEvent.Status.INVALID_URL)
+            e.getPlayer().kick(Component.text("材質包下載失敗 (" + e.getStatus() + ")，請重新連線！", NamedTextColor.RED));
     }
 
     @Override
